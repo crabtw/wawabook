@@ -3,6 +3,7 @@ use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use scraper::{ElementRef, Html, Selector};
 use std::cmp::Ordering;
+use std::time::Duration;
 
 #[derive(Debug)]
 struct BookInfo {
@@ -19,14 +20,27 @@ fn main() -> Result<()> {
         None => ZonedDateTime::now().date(),
     };
 
-    let books = parse(&fetch()?)?;
-    for b in books {
-        match b.day.cmp(&day) {
-            Ordering::Less => return Ok(()),
-            Ordering::Equal => {
-                println!("{}\t{}\n", b.day.strftime("%Y-%m-%d"), b.name);
+    const START_PAGE: u32 = 1;
+
+    for n in START_PAGE.. {
+        if n != START_PAGE {
+            const TIME: Duration = Duration::from_millis(500);
+            std::thread::sleep(TIME);
+        }
+
+        let books = if let Some(text) = fetch(n)? {
+            parse(&text)?
+        } else {
+            break;
+        };
+        for b in books {
+            match b.day.cmp(&day) {
+                Ordering::Less => return Ok(()),
+                Ordering::Equal => {
+                    println!("{}\t{}\n", b.day.strftime("%Y-%m-%d"), b.name);
+                }
+                Ordering::Greater => (),
             }
-            Ordering::Greater => (),
         }
     }
 
@@ -69,12 +83,15 @@ fn parse(page: &str) -> Result<Vec<BookInfo>> {
             match i {
                 0 => {
                     let text = text(&td);
-                    let Ok(day) = Date::strptime("%Y/%m/%d", &text) else {
+                    let Some(pos) = text.find('(') else {
+                        break;
+                    };
+                    let Ok(day) = Date::strptime("%Y/%m/%d", &text[..pos]) else {
                         break;
                     };
                     info.set_day(day)
                 }
-                2 => info.set_name(text(&td)),
+                3 => info.set_name(text(&td)),
                 _ => (),
             }
         }
@@ -95,7 +112,17 @@ fn text(e: &ElementRef<'_>) -> String {
     text
 }
 
-fn fetch() -> Result<String> {
-    const URL: &str = "https://wawabook.com.tw/comic/0102.html";
-    Ok(reqwest::blocking::get(URL)?.text()?)
+fn fetch(page: u32) -> Result<Option<String>> {
+    let suffix = if page > 1 {
+        format_args!("-{}", page)
+    } else {
+        format_args!("")
+    };
+    let url = format!("https://wawabook.com.tw/comic/0101{}.html", suffix);
+    let resp = reqwest::blocking::get(url)?;
+    Ok(if resp.status().is_success() {
+        Some(resp.text()?)
+    } else {
+        None
+    })
 }
