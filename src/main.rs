@@ -105,11 +105,9 @@ fn parse(page: &str) -> Result<Vec<BookInfo>> {
 }
 
 fn text(e: &ElementRef<'_>) -> String {
-    let mut text = String::new();
-    for t in e.text() {
-        text.push_str(t.trim());
-    }
-    text
+    e.text()
+        .next()
+        .map_or(String::new(), |t| t.trim().to_owned())
 }
 
 fn fetch(page: u32) -> Result<Option<String>> {
